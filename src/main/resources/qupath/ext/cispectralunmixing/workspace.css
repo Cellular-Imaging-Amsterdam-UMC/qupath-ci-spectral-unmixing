@@ -1,0 +1,92 @@
+.ci-unmixing {
+    -ci-unmixing-surface: derive(-fx-background, 4%);
+    -ci-unmixing-border: derive(-fx-background, -12%);
+    -ci-unmixing-accent: #176d64;
+    -fx-background-color: -fx-background;
+    -fx-font-size: 13px;
+}
+
+.ci-unmixing .unmixing-header {
+    -fx-background-color: -ci-unmixing-surface;
+    -fx-border-color: transparent transparent -ci-unmixing-border transparent;
+    -fx-padding: 10 12;
+}
+
+.ci-unmixing .unmixing-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.ci-unmixing .unmixing-context {
+    -fx-font-size: 12px;
+}
+
+.ci-unmixing .unmixing-body {
+    -fx-padding: 9 11;
+}
+
+.ci-unmixing.dialog-pane > .content {
+    -fx-padding: 0;
+}
+
+.ci-unmixing.dialog-pane > .content.unmixing-progress {
+    -fx-padding: 16 26 18;
+}
+
+.ci-unmixing .unmixing-scroll,
+.ci-unmixing .unmixing-scroll > .viewport {
+    -fx-background-color: -fx-background;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.ci-unmixing .unmixing-scroll > .scroll-bar:vertical {
+    -fx-pref-width: 17px;
+}
+
+.ci-unmixing .unmixing-scroll .thumb {
+    -fx-background-color: ladder(-fx-background, #82969b 49%, #687d83 51%);
+    -fx-background-insets: 1 2;
+    -fx-background-radius: 6px;
+}
+
+.ci-unmixing .unmixing-card {
+    -fx-background-color: -ci-unmixing-surface;
+    -fx-background-radius: 8px;
+    -fx-border-color: -ci-unmixing-border;
+    -fx-border-radius: 8px;
+    -fx-padding: 9 11 10;
+}
+
+.ci-unmixing .unmixing-card-heading {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.ci-unmixing.dialog-pane > .button-bar {
+    -fx-background-color: -ci-unmixing-surface;
+    -fx-border-color: -ci-unmixing-border transparent transparent transparent;
+}
+
+.ci-unmixing .unmixing-primary {
+    -fx-background-color: -ci-unmixing-accent;
+    -fx-min-width: 132px;
+    -fx-background-radius: 6px;
+    -fx-padding: 6 12;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.ci-unmixing .unmixing-primary:hover {
+    -fx-background-color: #12584f;
+}
+
+.ci-unmixing .unmixing-primary:focused {
+    -fx-border-color: -fx-focus-color;
+    -fx-border-radius: 6px;
+}
+
+.ci-unmixing .unmixing-error {
+    -fx-text-fill: ladder(-fx-background, #ffb4a8 49%, #a32719 50%);
+    -fx-font-weight: bold;
+}

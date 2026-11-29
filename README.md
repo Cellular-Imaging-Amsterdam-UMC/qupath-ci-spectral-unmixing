@@ -1,0 +1,54 @@
+# CI Spectral Unmixing for QuPath
+
+Correct fluorescence bleed-through from **Extensions > CI Spectral Unmixing > Run Unmixing**. The extension runs in QuPath 0.7.0 with the bundled Java and Bio-Formats. It uses the same green menu badge and JavaFX workspace style as the other Cellular Imaging extensions.
+
+## Install
+
+Download the extension JAR from [Releases](https://github.com/Cellular-Imaging-Amsterdam-UMC/qupath-ci-spectral-unmixing/releases). Drag the JAR onto QuPath, accept the extension installation prompt, and restart QuPath if requested. Open a fluorescence image with at least two separate channels. Import ImageJ hyperstacks with Bio-Formats so their channel axis is retained.
+
+## Run unmixing
+
+| Method | Inputs | Correction |
+| --- | --- | --- |
+| Linear · manual coefficients | Source, target, and bleed-through coefficient in each direction. | Subtract source bleed-through from the target. For bleed-through in both directions, invert the two-channel mixing matrix. |
+| Linear · estimate by correlation | Source, target, maximum coefficient, and a fitting area. | Estimate one source-to-target coefficient from the bounded slope that minimizes residual Pearson correlation. |
+| PICASSO-style · mutual information | Two or more channels, maximum coefficient per update, maximum sweeps, and a fitting area. | Fit sequential pairwise subtractions by minimizing histogram-based mutual information. |
+
+Enter coefficients in raw intensity units. A source-to-target coefficient of 0.10 means that 10 source intensity units contribute 1 unit to the measured target. Use zero for any direction you want to leave uncorrected.
+
+For automatic fitting, the default fitting area is the Z slice and timepoint currently displayed. To fit inside an annotation, select an area annotation before opening the dialog and enable **Fit inside the selected area annotation**. The extension uses the annotation's Z/timepoint and excludes pixels outside the annotation. Large fitting areas are downsampled to approximately 65,536 pixels when their dimensions allow. Fit on a representative area with limited true co-localization. True biological co-localization and spectral bleed-through can both produce statistical dependence, so compare the result against single-label controls before quantitative use.
+
+The fitted transform is shared across all Z slices and timepoints and applied to full-resolution pixels. For large images, the export contains a multiresolution pyramid. The float32 OME-TIFF retains the channel order, labels, colors, supported spatial calibration and Z/T dimensions. Negative clipping is optional and applies to channels modified by the transform. The adjacent JSON records the selected options, fitting plane and geometry, sample count and coefficients. Matrix rows refer to output channels and columns to input channels, both in original channel order. QuPath adds the corrected image as a separate entry when a project is open.
+
+The menu item **Open example Groovy script** shows how to run the same export from QuPath's script editor.
+
+## Build and test
+
+Use JDK 25 and the included Gradle wrapper.
+
+```sh
+./gradlew build
+```
+
+The extension JAR is produced in `build/libs/`. To use the dependencies bundled with an installed QuPath (for example, if Maven resolution is unavailable), pass the folder containing QuPath's JARs.
+
+```powershell
+.\gradlew.bat build "-PqupathAppDir=C:/QuPath-v0.7.0-Windows/app"
+```
+
+The automated tests cover linear inversion, bounded coefficient estimation, synthetic bleed-through, cancellation and reopening float32 OME-TIFF pyramids with all Z/T planes. To run the optional validation with real images:
+
+1. Download `PICASSO.zip` and extract the `2-color unmixing validation` and `3-color unmixing validation` folders from its `PICASSO` directory. Each test reads the published `Before unmixing.tif`. The dataset remains available from [Figshare](https://doi.org/10.6084/m9.figshare.19596682.v1).
+2. Run the test task with `-PpicassoDataDir` pointing to the directory that contains those two folders.
+
+```powershell
+.\gradlew.bat test "-PqupathAppDir=C:/QuPath-v0.7.0-Windows/app" "-PpicassoDataDir=C:/datasets/PICASSO"
+```
+
+The two-channel case exercises correlation-based correction and the three-channel case exercises PICASSO-style fitting. Both check export and reopening in Bio-Formats and compare pairwise channel correlations before and after correction. The correlation checks measure dependence on these fixtures. They do not establish equivalence to the published unmixing results.
+
+## Origin and licensing
+
+The extension is distributed under **GPL-3.0-or-later**. The linear formulas, coefficient estimation and iterative mutual-information method are adapted from Fabrizio Musacchio's [Spectral Unmixing](https://github.com/FabrizioMusacchio/Spectral_Unmixing), also GPL-3.0-or-later. The QuPath implementation fits on a sampled plane and uses a deterministic bounded search and additional checks on negativity and signal retention. The PICASSO-style method is based on the pairwise algorithm in Spectral Unmixing, with the original PICASSO criterion from [Seo et al., Nature Communications 13, 2475 (2022)](https://doi.org/10.1038/s41467-022-30168-z).
+
+See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md) for the pinned source, citations, CI interface credits and CC BY 4.0 test dataset attribution.
