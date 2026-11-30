@@ -85,8 +85,13 @@ final class UnmixingDialog {
     }
 
     Optional<Request> show() {
+        return show(qupath.getStage());
+    }
+
+    Optional<Request> show(javafx.stage.Window owner) {
         var dialog = CiUi.<Request>dialog();
-        dialog.initOwner(qupath.getStage());
+        dialog.initOwner(owner);
+        if (owner != qupath.getStage()) dialog.initModality(javafx.stage.Modality.NONE);
         dialog.setTitle(CISpectralUnmixingExtension.NAME);
         dialog.setResizable(true);
         var pane = dialog.getDialogPane();

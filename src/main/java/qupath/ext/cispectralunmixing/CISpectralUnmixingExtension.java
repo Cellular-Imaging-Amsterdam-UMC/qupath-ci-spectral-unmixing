@@ -45,7 +45,7 @@ public final class CISpectralUnmixingExtension implements QuPathExtension {
         if (installed)
             return;
         installed = true;
-        var run = new MenuItem("Run Unmixing");
+        var run = CiUi.item("Run Unmixing");
         run.disableProperty().bind(busy.or(qupath.imageDataProperty().isNull()));
         run.setOnAction(event -> {
             var data = qupath.getImageData();
@@ -61,9 +61,9 @@ public final class CISpectralUnmixingExtension implements QuPathExtension {
             new UnmixingDialog(qupath, data, defaultOutput(data.getServer(), project))
                     .show().ifPresent(request -> run(qupath, project, data, request));
         });
-        var script = new MenuItem("Open example Groovy script");
+        var script = CiUi.item("Open example Groovy script");
         script.setOnAction(event -> showScript(qupath));
-        var docs = new MenuItem("Open documentation");
+        var docs = CiUi.item("Open documentation");
         docs.setOnAction(event -> QuPathGUI.openInBrowser(DOCS));
         var menu = qupath.getMenu("Extensions>" + NAME, true);
         menu.setGraphic(UnmixingIcons.view(16));

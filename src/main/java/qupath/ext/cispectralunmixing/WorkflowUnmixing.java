@@ -15,12 +15,17 @@ import java.util.function.*;
 
 public final class WorkflowUnmixing {
     public static JsonObject configure(QuPathGUI gui, ImageData<BufferedImage> image, JsonObject old) {
+        return configure(gui, gui.getStage(), image, old);
+    }
+
+    public static JsonObject configure(QuPathGUI gui, javafx.stage.Window owner,
+                                       ImageData<BufferedImage> image, JsonObject old) {
         if (image.getServer().nChannels() < 2)
             throw new IllegalArgumentException("Choose an image with at least two fluorescence channels.");
         var gson = new Gson();
         var dialog = new UnmixingDialog(gui, image, gui.getProject().getPath().getParent().resolve("unmixed.ome.tif"));
         dialog.forWorkflow(old.isEmpty() ? null : gson.fromJson(old, CISpectralUnmixing.Options.class));
-        return dialog.show().map(request -> gson.toJsonTree(request.options()).getAsJsonObject()).orElse(null);
+        return dialog.show(owner).map(request -> gson.toJsonTree(request.options()).getAsJsonObject()).orElse(null);
     }
 
     public static List<ProjectImageEntry<BufferedImage>> run(QuPathGUI gui, Project<BufferedImage> project,
