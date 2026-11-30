@@ -85,7 +85,7 @@ final class UnmixingDialog {
     }
 
     Optional<Request> show() {
-        var dialog = new Dialog<Request>();
+        var dialog = CiUi.<Request>dialog();
         dialog.initOwner(qupath.getStage());
         dialog.setTitle(CISpectralUnmixingExtension.NAME);
         dialog.setResizable(true);
@@ -154,7 +154,7 @@ final class UnmixingDialog {
         method.valueProperty().addListener((observable, oldValue, newValue) -> updateMethod.run());
         updateMethod.run();
 
-        var browse = new Button("Browse…");
+        var browse = CiUi.button("Browse…");
         browse.setOnAction(event -> chooseOutput());
         HBox.setHgrow(output, Priority.ALWAYS);
         output.setAccessibleText("OME-TIFF output file");
