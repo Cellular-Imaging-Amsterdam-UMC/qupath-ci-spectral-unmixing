@@ -177,7 +177,7 @@ public final class CISpectralUnmixingExtension implements QuPathExtension {
         }
     }
 
-    private static qupath.lib.projects.ProjectImageEntry<BufferedImage> addToProject(
+    static qupath.lib.projects.ProjectImageEntry<BufferedImage> addToProject(
             Project<BufferedImage> project, Path output) throws Exception {
         var data = openOutput(output);
         try (var server = data.getServer()) {

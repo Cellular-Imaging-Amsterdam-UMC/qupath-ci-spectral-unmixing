@@ -1,0 +1,57 @@
+package qupath.ext.cispectralunmixing;
+
+import com.google.gson.*;
+import qupath.lib.gui.QuPathGUI;
+import qupath.lib.images.ImageData;
+import qupath.lib.projects.Project;
+import qupath.lib.projects.ProjectImageEntry;
+
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.FutureTask;
+import java.util.function.*;
+
+public final class WorkflowUnmixing {
+    public static JsonObject configure(QuPathGUI gui, ImageData<BufferedImage> image, JsonObject old) {
+        if (image.getServer().nChannels() < 2)
+            throw new IllegalArgumentException("Choose an image with at least two fluorescence channels.");
+        var gson = new Gson();
+        var dialog = new UnmixingDialog(gui, image, gui.getProject().getPath().getParent().resolve("unmixed.ome.tif"));
+        dialog.forWorkflow(old.isEmpty() ? null : gson.fromJson(old, CISpectralUnmixing.Options.class));
+        return dialog.show().map(request -> gson.toJsonTree(request.options()).getAsJsonObject()).orElse(null);
+    }
+
+    public static List<ProjectImageEntry<BufferedImage>> run(QuPathGUI gui, Project<BufferedImage> project,
+              List<ProjectImageEntry<BufferedImage>> images, JsonObject config, Path folder,
+              BooleanSupplier cancelled, BiConsumer<Double, String> progress) throws Exception {
+        if (config.isEmpty()) throw new IllegalArgumentException("Configure spectral unmixing before running.");
+        var options = new Gson().fromJson(config, CISpectralUnmixing.Options.class);
+        var results = new ArrayList<ProjectImageEntry<BufferedImage>>();
+        for (int i = 0; i < images.size(); i++) {
+            if (cancelled.getAsBoolean()) throw new CancellationException();
+            var entry = images.get(i);
+            var data = entry.readImageData();
+            final int index = i;
+            try (var image = data.getServer()) {
+                var filename = entry.getImageName().replaceAll("[^A-Za-z0-9 _.-]", "_");
+                var output = folder.resolve(String.format("%03d-%s-unmixed.ome.tif", i + 1, filename));
+                var result = CISpectralUnmixing.run(image, output, options, null, 0, 0, cancelled,
+                        message -> progress.accept((double)index/images.size(), entry.getImageName() + " · " + message));
+                var task = new FutureTask<>(() -> {
+                    if (cancelled.getAsBoolean() || gui.getProject() != project) throw new CancellationException();
+                    var added = CISpectralUnmixingExtension.addToProject(project, result.image());
+                    gui.refreshProject();
+                    return added;
+                });
+                javafx.application.Platform.runLater(task);
+                results.add(task.get());
+            }
+            progress.accept((double)(i+1)/images.size(), entry.getImageName() + " · Saved");
+        }
+        return List.copyOf(results);
+    }
+
+    private WorkflowUnmixing() {}
+}

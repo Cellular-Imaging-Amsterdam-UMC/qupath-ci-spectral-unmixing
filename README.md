@@ -52,3 +52,9 @@ The two-channel case exercises correlation-based correction and the three-channe
 The extension is distributed under **GPL-3.0-or-later**. The linear formulas, coefficient estimation and iterative mutual-information method are adapted from Fabrizio Musacchio's [Spectral Unmixing](https://github.com/FabrizioMusacchio/Spectral_Unmixing), also GPL-3.0-or-later. The QuPath implementation fits on a sampled plane and uses a deterministic bounded search and additional checks on negativity and signal retention. The PICASSO-style method is based on the pairwise algorithm in Spectral Unmixing, with the original PICASSO criterion from [Seo et al., Nature Communications 13, 2475 (2022)](https://doi.org/10.1038/s41467-022-30168-z).
 
 See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md) for the pinned source, citations, CI interface credits and CC BY 4.0 test dataset attribution.
+
+## CI Workflow
+
+CI Workflow uses the extension's processing settings and runs the step on the
+complete set of images routed to it. Install the workflow extension alongside
+this build to use the step. [CI Workflow](https://github.com/Cellular-Imaging-Amsterdam-UMC/qupath-ci-workflow)

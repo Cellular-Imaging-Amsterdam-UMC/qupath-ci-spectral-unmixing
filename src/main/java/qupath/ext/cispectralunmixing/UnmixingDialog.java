@@ -56,6 +56,8 @@ final class UnmixingDialog {
     private final CheckBox openResult = new CheckBox("Open the corrected image");
     private final List<CheckBox> picassoChannels = new ArrayList<>();
     private final Label fitPlane = new Label();
+    private boolean workflowMode;
+    private Options workflowOptions;
 
     UnmixingDialog(QuPathGUI qupath, ImageData<BufferedImage> data, Path defaultOutput) {
         this.qupath = qupath;
@@ -75,6 +77,11 @@ final class UnmixingDialog {
     private static ROI area(PathObject object) {
         var roi = object.getROI();
         return roi != null && roi.isArea() ? roi : null;
+    }
+
+    void forWorkflow(Options options) {
+        workflowMode = true;
+        workflowOptions = options;
     }
 
     Optional<Request> show() {
@@ -187,6 +194,29 @@ final class UnmixingDialog {
             }
         });
         dialog.setResultConverter(button -> button == RUN ? validated.get() : null);
+        if (workflowMode) {
+            output.setDisable(true);
+            browse.setDisable(true);
+            useRoi.setDisable(true);
+            openResult.setDisable(true);
+            openResult.setSelected(false);
+            ((Button)pane.lookupButton(RUN)).setText("Save step");
+            if (workflowOptions != null) {
+                var saved = workflowOptions;
+                method.setValue(saved.method());
+                forward.setText(Double.toString(saved.forwardAlpha()));
+                reverse.setText(Double.toString(saved.reverseAlpha()));
+                limit.setText(Double.toString(saved.alphaLimit()));
+                sweeps.setText(Integer.toString(saved.iterations()));
+                clip.setSelected(saved.clipNegative());
+                if (saved.method() != Method.PICASSO && saved.channels().stream().allMatch(i -> i < channels.size())) {
+                    source.setValue(channels.get(saved.channels().getFirst()));
+                    target.setValue(channels.get(saved.channels().get(1)));
+                }
+                for (int i = 0; i < picassoChannels.size(); i++)
+                    picassoChannels.get(i).setSelected(saved.channels().contains(i));
+            }
+        }
         return dialog.showAndWait();
     }
 
