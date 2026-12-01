@@ -5,6 +5,7 @@ import qupath.lib.images.servers.ImageServer;
 import qupath.lib.images.servers.ImageServers;
 import qupath.lib.images.servers.PixelType;
 import qupath.lib.images.writers.ome.OMEPyramidWriter;
+import qupath.lib.images.writers.ome.zarr.PyramidalOMEZarrWriter;
 import qupath.lib.io.GsonTools;
 import qupath.lib.regions.RegionRequest;
 import qupath.lib.roi.interfaces.ROI;
@@ -157,8 +158,8 @@ public final class CISpectralUnmixing {
 
     static Path reportPath(Path output) {
         var name = output.getFileName();
-        if (name == null || !name.toString().toLowerCase(Locale.ROOT).matches(".+\\.ome\\.tiff?"))
-            throw new IllegalArgumentException("Use an output file name ending in .ome.tif or .ome.tiff.");
+        if (name == null || !name.toString().toLowerCase(Locale.ROOT).matches(".+\\.ome\\.(tiff?|zarr)"))
+            throw new IllegalArgumentException("Use an output name ending in .ome.tif, .ome.tiff or .ome.zarr.");
         return output.resolveSibling(name + ".json");
     }
 
@@ -264,9 +265,10 @@ public final class CISpectralUnmixing {
             }
             return new Result(output, reportPath);
         } finally {
-            Files.deleteIfExists(stagedImage);
-            Files.deleteIfExists(stagedReport);
-            Files.deleteIfExists(staging);
+            try (var files = Files.walk(staging)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList())
+                    Files.deleteIfExists(file);
+            }
         }
     }
 
@@ -281,7 +283,10 @@ public final class CISpectralUnmixing {
         double[] downsamples = scales.stream().mapToDouble(Double::doubleValue).toArray();
         try (var corrected = new UnmixedImageServer(source, output.getFileName().toString(),
                 report.unmixingMatrix(), report.options().clipNegative(), cancelled)) {
-            if (downsamples.length == 1) {
+            if (output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ome.zarr")) {
+                new PyramidalOMEZarrWriter.Builder(corrected).tileSize(TILE_SIZE).downsamples(downsamples)
+                        .onProgress(fraction -> checkCancelled(cancelled)).build(output.toString()).writeImage();
+            } else if (downsamples.length == 1) {
                 writeSeries(corrected, output, downsamples);
             } else {
                 try (var pyramid = ImageServers.pyramidalizeTiled(corrected, TILE_SIZE, TILE_SIZE, downsamples)) {
@@ -295,7 +300,7 @@ public final class CISpectralUnmixing {
             checkCancelled(cancelled);
             if (error instanceof IOException ioError)
                 throw ioError;
-            throw new IOException("Could not write the corrected OME-TIFF.", error);
+            throw new IOException("Could not write the unmixed image.", error);
         }
     }
 

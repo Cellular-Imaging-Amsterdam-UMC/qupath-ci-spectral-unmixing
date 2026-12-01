@@ -66,7 +66,12 @@ public final class CISpectralUnmixingExtension implements QuPathExtension {
         var docs = CiUi.item("Open documentation");
         docs.setOnAction(event -> QuPathGUI.openInBrowser(DOCS));
         var menu = qupath.getMenu("Extensions>" + NAME, true);
-        menu.setGraphic(UnmixingIcons.view(16));
+        var menuIcon = new javafx.scene.image.ImageView(new javafx.scene.image.Image(
+                CISpectralUnmixingExtension.class.getResourceAsStream("workflow-step.png")));
+        menuIcon.setFitWidth(16);
+        menuIcon.setFitHeight(16);
+        menuIcon.setPreserveRatio(true);
+        menu.setGraphic(menuIcon);
         var batch = CiBatch.action(qupath, "CI Spectral Unmixing", WorkflowUnmixing::configure, WorkflowUnmixing::run);
         menu.getItems().addAll(run, batch, new SeparatorMenuItem(), script, docs);
     }
