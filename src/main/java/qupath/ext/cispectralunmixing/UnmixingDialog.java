@@ -166,8 +166,10 @@ final class UnmixingDialog {
         var outputTooltip = new Tooltip();
         outputTooltip.textProperty().bind(output.textProperty());
         output.setTooltip(outputTooltip);
-        var destination = card("Output", new HBox(8, output, browse),
-                new Label("Float32 OME-TIFF and JSON report · All Z slices and timepoints"), openResult);
+        var destination = workflowMode
+                ? card("Output", new Label("New Float32 OME-Zarr project image and JSON report"))
+                : card("Output", new HBox(8, output, browse),
+                        new Label("Float32 OME-TIFF and JSON report · All Z slices and timepoints"), openResult);
         var error = new Label();
         error.setWrapText(true);
         error.getStyleClass().add("unmixing-error");
@@ -200,10 +202,7 @@ final class UnmixingDialog {
         });
         dialog.setResultConverter(button -> button == RUN ? validated.get() : null);
         if (workflowMode) {
-            output.setDisable(true);
-            browse.setDisable(true);
-            useRoi.setDisable(true);
-            openResult.setDisable(true);
+            visible(useRoi, false);
             openResult.setSelected(false);
             ((Button)pane.lookupButton(RUN)).setText("Save step");
             if (workflowOptions != null) {
@@ -226,6 +225,10 @@ final class UnmixingDialog {
     }
 
     private void updateFitPlane() {
+        if (workflowMode) {
+            fitPlane.setText("Fit on the full image at the first Z slice and time point.");
+            return;
+        }
         var roi = useRoi.isSelected() ? selectedRoi : null;
         fitPlane.setText((roi == null ? "Fit on the whole image" : "Fit on the selected annotation")
                 + " · Z " + ((roi == null ? currentZ : roi.getZ()) + 1)
