@@ -1,5 +1,7 @@
 # CI Spectral Unmixing for QuPath
 
+[QuPath CI catalog and documentation](https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/)
+
 Correct fluorescence bleed-through from **Extensions > CI Spectral Unmixing > Run Unmixing**. The extension runs in QuPath 0.7.0 with the bundled Java and Bio-Formats. It uses the same green menu badge and JavaFX workspace style as the other Cellular Imaging extensions.
 
 ## Install
