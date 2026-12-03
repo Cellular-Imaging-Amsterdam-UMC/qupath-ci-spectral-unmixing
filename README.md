@@ -8,6 +8,8 @@ Download the extension JAR from [Releases](https://github.com/Cellular-Imaging-A
 
 ## Run unmixing
 
+Unmixing writes all time points and Z slices. In CI Workflow, it can read images written by earlier steps, including OME-Zarr output from CI Denoise or Image Preparation.
+
 | Method | Inputs | Correction |
 | --- | --- | --- |
 | Linear · manual coefficients | Source, target, and bleed-through coefficient in each direction. | Subtract source bleed-through from the target. For bleed-through in both directions, invert the two-channel mixing matrix. |

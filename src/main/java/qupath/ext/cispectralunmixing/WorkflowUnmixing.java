@@ -40,7 +40,8 @@ public final class WorkflowUnmixing {
             var data = entry.readImageData();
             final int index = i;
             try (var image = data.getServer()) {
-                var filename = entry.getImageName().replaceAll("[^A-Za-z0-9 _.-]", "_");
+                var filename = entry.getImageName().replaceFirst("(?i)(?:\\.ome)?\\.(?:zarr|tiff?)$", "")
+                        .replaceAll("[^A-Za-z0-9 _.-]", "_");
                 var output = folder.resolve(String.format("%03d-%s-unmixed.ome.zarr", i + 1, filename));
                 var result = CISpectralUnmixing.run(image, output, options, null, 0, 0, cancelled,
                         message -> progress.accept((double)index/images.size(), entry.getImageName() + " · " + message));
