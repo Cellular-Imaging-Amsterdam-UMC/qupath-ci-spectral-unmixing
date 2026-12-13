@@ -278,13 +278,14 @@ public final class CISpectralUnmixing {
         scales.add(1.0);
         var shortAxis = Math.min(source.getWidth(), source.getHeight());
         var longAxis = Math.max(source.getWidth(), source.getHeight());
-        for (double scale = 2; longAxis / (scale / 2) > 1024 && shortAxis / scale >= 1; scale *= 2)
+        boolean zarr = output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ome.zarr");
+        for (double scale = 2; (!zarr || longAxis > 2048) && longAxis / (scale / 2) > 1024 && shortAxis / scale >= 1; scale *= 2)
             scales.add(scale);
         double[] downsamples = scales.stream().mapToDouble(Double::doubleValue).toArray();
         try (var corrected = new UnmixedImageServer(source, output.getFileName().toString(),
                 report.unmixingMatrix(), report.options().clipNegative(), cancelled)) {
-            if (output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ome.zarr")) {
-                new PyramidalOMEZarrWriter.Builder(corrected).tileSize(TILE_SIZE).downsamples(downsamples)
+            if (zarr) {
+                new PyramidalOMEZarrWriter.Builder(corrected).tileSize(longAxis <= 2048 ? longAxis : 1024).downsamples(downsamples)
                         .onProgress(fraction -> checkCancelled(cancelled)).build(output.toString()).writeImage();
             } else if (downsamples.length == 1) {
                 writeSeries(corrected, output, downsamples);
