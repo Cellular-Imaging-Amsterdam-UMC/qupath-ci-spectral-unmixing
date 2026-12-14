@@ -317,7 +317,7 @@ final class UnmixingDialog {
         subtitle.getStyleClass().add("unmixing-context");
         var labels = new VBox(4, title, subtitle);
         HBox.setHgrow(labels, Priority.ALWAYS);
-        var header = new HBox(10, UnmixingIcons.view(32), labels);
+        var header = new HBox(10, UnmixingIcons.view(32), labels, CiGuide.help());
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("unmixing-header");
         return header;
