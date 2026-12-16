@@ -52,9 +52,38 @@ public final class CISpectralUnmixing {
      * Channels, Z and T are zero-based. For linear methods the first channel is the source
      * and the second is the target. The alpha limit applies to each fitted subtraction.
      */
+    public enum Background {
+        NONE("None · original intensities"), PERCENTILE("Estimate · low percentile"), MANUAL("Known offset per channel");
+        private final String label;
+        Background(String label){this.label=label;}
+        @Override public String toString(){return label;}
+    }
+
+    /** Offsets are measured detector baselines, in the same order as channels. */
     public record Options(Method method, List<Integer> channels, double forwardAlpha, double reverseAlpha,
-                          double alphaLimit, int iterations, boolean clipNegative) {
+                          double alphaLimit, int iterations, boolean clipNegative,
+                          Background background, List<Double> offsets, double percentile, boolean removeBackground) {
+        public Options(Method method, List<Integer> channels, double forwardAlpha, double reverseAlpha,
+                       double alphaLimit, int iterations, boolean clipNegative) {
+            this(method, channels, forwardAlpha, reverseAlpha, alphaLimit, iterations, clipNegative,
+                    Background.NONE, List.of(), 1, false);
+        }
+        public Options withBackground(Background mode, List<Double> values, double percent, boolean remove) {
+            return new Options(method,channels,forwardAlpha,reverseAlpha,alphaLimit,iterations,clipNegative,
+                    mode,values,percent,remove);
+        }
         public Options {
+            if (background == null) background=Background.NONE;
+            if (channels == null) throw new IllegalArgumentException("Select the channels to unmix.");
+            offsets = offsets == null ? List.of() : List.copyOf(offsets);
+            if (background == Background.MANUAL && (offsets.size()!=channels.size()
+                    || offsets.stream().anyMatch(x -> !Double.isFinite(x) || Math.abs(x)>Float.MAX_VALUE)))
+                throw new IllegalArgumentException("Enter one finite offset per selected channel.");
+            if (background == Background.PERCENTILE && !(percentile>=0 && percentile<=50))
+                throw new IllegalArgumentException("Enter a background percentile between 0 and 50.");
+            if (background != Background.MANUAL) offsets=List.of();
+            if (background != Background.PERCENTILE) percentile=1;
+            if (background == Background.NONE) removeBackground=false;
             channels = List.copyOf(channels);
             if (method == null || channels.size() < 2 || channels.stream().distinct().count() != channels.size())
                 throw new IllegalArgumentException("Select at least two distinct channels.");
@@ -87,9 +116,9 @@ public final class CISpectralUnmixing {
     private record Samples(double[][] values, FitRegion region) {}
     private record Report(String extensionVersion, String input, List<String> channelNames, Options options,
                           FitRegion fitRegion, int fitPixels, int sweeps, Double estimatedForwardAlpha,
-                          double[][] unmixingMatrix) {}
+                          double[][] unmixingMatrix, double[] backgroundByChannel, double[] outputIntercept) {}
 
-    /** Apply one transform to all Z slices and timepoints in a new float32 OME-TIFF. */
+    /** Apply one affine transform across all Z slices and timepoints in a float32 OME-TIFF or OME-Zarr. */
     public static Result run(ImageServer<BufferedImage> source, Path output, Options options, ROI fitRoi, int z, int t)
             throws IOException {
         return run(source, output, options, fitRoi, z, t, () -> false, message -> {});
@@ -110,12 +139,27 @@ public final class CISpectralUnmixing {
         Double estimatedAlpha = null;
         int sweeps = 0;
         var channels = options.channels().stream().mapToInt(Integer::intValue).toArray();
+        if (options.method()!=Method.MANUAL || options.background()==Background.PERCENTILE) {
+            status.accept("Sampling the fitting plane…");
+            samples=readSamples(source, channels, fitRoi, z, t, cancelled);
+        }
+        double[] background=new double[source.nChannels()];
+        for (int i=0; i<channels.length; i++) {
+            double offset=switch(options.background()) {
+                case NONE -> 0;
+                case MANUAL -> options.offsets().get(i);
+                case PERCENTILE -> UnmixingMath.percentile(samples.values()[i],options.percentile());
+            };
+            background[channels[i]]=offset;
+            if (samples!=null && offset!=0) {
+                var band=samples.values()[i];
+                for(int k=0;k<band.length;k++)band[k]-=offset;
+            }
+        }
         if (options.method() == Method.MANUAL) {
             matrix = UnmixingMath.linear(source.nChannels(), channels[0], channels[1],
                     options.forwardAlpha(), options.reverseAlpha());
         } else {
-            status.accept("Reading pixels from the fitting plane…");
-            samples = readSamples(source, channels, fitRoi, z, t, cancelled);
             switch (options.method()) {
                 case CORRELATION -> {
                     estimatedAlpha = UnmixingMath.correlationAlpha(samples.values()[0], samples.values()[1],
@@ -139,8 +183,9 @@ public final class CISpectralUnmixing {
         var names = source.getMetadata().getChannels().stream().map(channel -> channel.getName()).toList();
         var report = new Report(CISpectralUnmixing.class.getPackage().getImplementationVersion(), source.getPath(),
                 names, options, samples == null ? null : samples.region(),
-                samples == null ? 0 : samples.values()[0].length, sweeps, estimatedAlpha, matrix);
-        status.accept("Writing the corrected OME-TIFF and report…");
+                samples == null ? 0 : samples.values()[0].length, sweeps, estimatedAlpha, matrix, background,
+                UnmixingMath.intercept(matrix,background,options.removeBackground()));
+        status.accept("Writing the corrected image and report…");
         return export(source, destination, reportPath, report, cancelled);
     }
 
@@ -283,7 +328,7 @@ public final class CISpectralUnmixing {
             scales.add(scale);
         double[] downsamples = scales.stream().mapToDouble(Double::doubleValue).toArray();
         try (var corrected = new UnmixedImageServer(source, output.getFileName().toString(),
-                report.unmixingMatrix(), report.options().clipNegative(), cancelled)) {
+                report.unmixingMatrix(), report.outputIntercept(), report.options().clipNegative(), cancelled)) {
             if (zarr) {
                 new PyramidalOMEZarrWriter.Builder(corrected).tileSize(longAxis <= 2048 ? longAxis : 1024).downsamples(downsamples)
                         .onProgress(fraction -> checkCancelled(cancelled)).build(output.toString()).writeImage();

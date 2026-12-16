@@ -31,15 +31,17 @@ final class UnmixedImageServer extends AbstractTileableImageServer {
     private final ImageServerMetadata metadata;
     private final ColorModel color;
     private final double[][] matrix;
+    private final double[] bias;
     private final int[][] dependencies;
     private final boolean[] changed;
     private final boolean clip;
     private final BooleanSupplier cancelled;
 
-    UnmixedImageServer(ImageServer<BufferedImage> source, String name, double[][] matrix, boolean clip,
+    UnmixedImageServer(ImageServer<BufferedImage> source, String name, double[][] matrix, double[] bias, boolean clip,
                        BooleanSupplier cancelled) {
         this.source = source;
         this.matrix = matrix;
+        this.bias = bias;
         this.clip = clip;
         this.cancelled = cancelled;
         metadata = new ImageServerMetadata.Builder(source.getMetadata())
@@ -52,7 +54,7 @@ final class UnmixedImageServer extends AbstractTileableImageServer {
         for (int c = 0; c < matrix.length; c++) {
             var row = matrix[c];
             dependencies[c] = IntStream.range(0, row.length).filter(input -> row[input] != 0).toArray();
-            changed[c] = dependencies[c].length != 1 || row[c] != 1;
+            changed[c] = bias[c]!=0 || dependencies[c].length != 1 || row[c] != 1;
         }
     }
 
@@ -79,7 +81,7 @@ final class UnmixedImageServer extends AbstractTileableImageServer {
                 for (int c = 0; c < count; c++) {
                     double signal = input[c];
                     if (changed[c]) {
-                        signal = 0;
+                        signal = bias[c];
                         for (int band : dependencies[c])
                             signal += matrix[c][band] * input[band];
                         if (clip)

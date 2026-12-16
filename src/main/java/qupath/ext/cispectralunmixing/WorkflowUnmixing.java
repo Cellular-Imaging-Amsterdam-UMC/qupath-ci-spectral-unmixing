@@ -28,6 +28,12 @@ public final class WorkflowUnmixing {
         return dialog.show(owner).map(request -> gson.toJsonTree(request.options()).getAsJsonObject()).orElse(null);
     }
 
+    public static void validateRunSettings(JsonObject config) {
+        var o=new Gson().fromJson(config,CISpectralUnmixing.Options.class);
+        if(o.method()==CISpectralUnmixing.Method.MANUAL)
+            UnmixingMath.linear(2,0,1,o.forwardAlpha(),o.reverseAlpha());
+    }
+
     public static List<ProjectImageEntry<BufferedImage>> run(QuPathGUI gui, Project<BufferedImage> project,
               List<ProjectImageEntry<BufferedImage>> images, JsonObject config, Path folder,
               BooleanSupplier cancelled, BiConsumer<Double, String> progress) throws Exception {

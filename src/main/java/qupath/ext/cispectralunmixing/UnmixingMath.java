@@ -17,6 +17,25 @@ final class UnmixingMath {
 
     private UnmixingMath() {}
 
+    static double percentile(double[] values, double percent) {
+        var sorted = values.clone();
+        Arrays.sort(sorted);
+        double position=(sorted.length-1)*percent/100;
+        int low=(int)position;
+        return sorted[low]+(position-low)*(sorted[(int)Math.ceil(position)]-sorted[low]);
+    }
+
+    // M(y - b) + b (or omit the final b). Compute the affine intercept once per image.
+    static double[] intercept(double[][] matrix,double[] background,boolean remove) {
+        double[] bias=new double[background.length];
+        for (int c=0;c<bias.length;c++) {
+            double value=remove ? 0 : background[c];
+            for (int i=0;i<background.length;i++) value-=matrix[c][i]*background[i];
+            bias[c]=value;
+        }
+        return bias;
+    }
+
     static double[][] identity(int channels) {
         var matrix = new double[channels][channels];
         for (int c = 0; c < channels; c++)

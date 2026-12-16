@@ -37,6 +37,61 @@ class UnmixingTest {
     @TempDir Path folder;
 
     @Test
+    void offsetInvarianceAcrossPlanesTilesAndModes() throws Exception {
+        for (var method:CISpectralUnmixing.Method.values()) {
+            var opt=new CISpectralUnmixing.Options(method,List.of(0,1),.25,0,1,3,false);
+            var baseline=opt.withBackground(CISpectralUnmixing.Background.MANUAL,List.of(0.,10.),1,true);
+            var known=opt.withBackground(CISpectralUnmixing.Background.MANUAL,List.of(100.,50.),1,true);
+            var keep=known.withBackground(CISpectralUnmixing.Background.MANUAL,List.of(100.,50.),1,false);
+            var auto=opt.withBackground(CISpectralUnmixing.Background.PERCENTILE,List.of(),0,true);
+            var configs=List.of(baseline,known,keep,auto,opt);
+            double reference=0;
+            for (int i=0;i<configs.size();i++) {
+                try (var source = new ExampleServer()) {
+                    if(i!=0){source.xOffset=100;source.yOffset=40;}
+                    var output=folder.resolve(method.name()+i+".ome.tif");
+                    var result=CISpectralUnmixing.run(source,output,configs.get(i),null,0,0);
+                    var report=JsonParser.parseString(Files.readString(result.report())).getAsJsonObject();
+                    if(i==3) {
+                        assertEquals(100,report.getAsJsonArray("backgroundByChannel").get(0).getAsDouble(),1e-5);
+                        assertEquals(50,report.getAsJsonArray("backgroundByChannel").get(1).getAsDouble(),1e-5);
+                    }
+                    try(var reader=new BioFormatsServerBuilder().buildServer(output.toUri())) {
+                        for(int t=0;t<2;t++)for(int z=0;z<2;z++){
+                            var tile=reader.readRegion(1,510,10,6,1,z,t).getRaster();
+                            for(int x=0;x<6;x++){
+                                assertEquals(-2,tile.getSampleDouble(x,0,2),1e-5);
+                                double actual=tile.getSampleDouble(x,0,1);
+                                if(method!=CISpectralUnmixing.Method.PICASSO)
+                                    assertEquals(10+5*z+3*t+(i==2?50:i==4?25:0),actual,1e-4);
+                                if(t==0&&z==0&&x==0){
+                                    if(i==0)reference=actual;
+                                    else if(i!=4)assertEquals(reference+(i==2?50:0),actual,1e-4);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void twoWayOffsetAndLegacySettings() {
+        var matrix=UnmixingMath.linear(3,2,0,.4,.2);
+        var b=new double[]{45,0,122};
+        var bias=UnmixingMath.intercept(matrix,b,false);
+        assertEquals(85,matrix[0][0]*(45+72)+matrix[0][2]*(122+88)+bias[0],1e-6);
+        assertEquals(202,matrix[2][0]*(45+72)+matrix[2][2]*(122+88)+bias[2],1e-6);
+        assertEquals(0,bias[1]);
+        var old=new com.google.gson.Gson().fromJson("{\"method\":\"MANUAL\",\"channels\":[0,1]}",CISpectralUnmixing.Options.class);
+        assertEquals(CISpectralUnmixing.Background.NONE,old.background());
+        assertEquals(15,UnmixingMath.percentile(new double[]{30,10,20},25));
+        assertThrows(IllegalArgumentException.class,()->old.withBackground(CISpectralUnmixing.Background.MANUAL,List.of(2.),1,false));
+        assertThrows(IllegalArgumentException.class,()->old.withBackground(CISpectralUnmixing.Background.PERCENTILE,List.of(),65,false));
+    }
+
+    @Test
     void invertsBidirectionalMixingInRawIntensityUnits() {
         var matrix = UnmixingMath.linear(4, 2, 0, 0.4, 0.2);
         double measuredSource = 80 + 0.2 * 40;
@@ -184,6 +239,7 @@ class UnmixingTest {
                 .pixelSizeMicrons(0.3, 0.4).zSpacingMicrons(1.7).timepoints(TimeUnit.SECONDS, 0, 2.5)
                 .levelsFromDownsamples(1).preferredTileSize(512, 48).build();
         private boolean closed;
+        private float xOffset,yOffset;
 
         private static int signal(int x, int z, int t) {
             return (x % 137) * 4 + z * 5 + t * 3;
@@ -198,8 +254,8 @@ class UnmixingTest {
                 for (int x = 0; x < width; x++) {
                     int index = y * width + x;
                     int signal = signal(tile.getTileX() + x, tile.getZ(), tile.getT());
-                    samples[0][index] = signal;
-                    samples[1][index] = 0.25f * signal + tile.getTileY() + y + 10 + 5 * tile.getZ() + 3 * tile.getT();
+                    samples[0][index] = signal+xOffset;
+                    samples[1][index] = yOffset+0.25f * signal + tile.getTileY() + y + 10 + 5 * tile.getZ() + 3 * tile.getT();
                     samples[2][index] = -2;
                 }
             }

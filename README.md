@@ -64,3 +64,13 @@ See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md) for the pinned sourc
 CI Workflow uses the extension's processing settings and runs the step on the
 complete set of images routed to it. Install the workflow extension alongside
 this build to use the step. [CI Workflow](https://github.com/Cellular-Imaging-Amsterdam-UMC/qupath-ci-workflow)
+
+## Global detector background
+
+Each selected channel can have a constant electronic or background offset. With measured vector y, baseline b and unmixing matrix M, the corrected vector is M(y − b) + b by default. Select **Remove the background from the output** for M(y − b). Unselected channels pass through unchanged. If enabled, clipping occurs after correction. The JSON report records backgroundByChannel, outputIntercept and unmixingMatrix in full image channel order. To replay it, compute M y + outputIntercept before clipping.
+
+* New dialogs start with the first percentile of each channel on the sampled fitting plane. An image or ROI without dark pixels can give a biased estimate. Confirm with dark or single-label controls.
+* Known offsets are entered in raw intensity units per selected channel. Manual coefficients, correlation and PICASSO use the same offset handling.
+* None preserves older workflow and Java settings. One baseline per selected channel is held constant across tiles, Z and time. Spatial shading, bleaching and changes in detector offset over time need separate correction.
+
+A constant baseline does not change the correlation slope, but it does change the subtraction. For 25% cross-talk and a source baseline of 100, raw subtraction removes 25 excess units from the target. For Java use options.withBackground(CISpectralUnmixing.Background.MANUAL, List.of(100.0,50.0), 1, false).

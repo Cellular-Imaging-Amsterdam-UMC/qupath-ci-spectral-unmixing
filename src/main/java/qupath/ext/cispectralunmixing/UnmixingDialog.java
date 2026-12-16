@@ -23,6 +23,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import qupath.ext.cispectralunmixing.CISpectralUnmixing.Method;
+import qupath.ext.cispectralunmixing.CISpectralUnmixing.Background;
 import qupath.ext.cispectralunmixing.CISpectralUnmixing.Options;
 import qupath.lib.gui.QuPathGUI;
 import qupath.lib.images.ImageData;
@@ -56,6 +57,10 @@ final class UnmixingDialog {
     private final CheckBox openResult = new CheckBox("Open the corrected image");
     private final List<CheckBox> picassoChannels = new ArrayList<>();
     private final Label fitPlane = new Label();
+    private final ComboBox<Background> background = new ComboBox<>();
+    private final TextField percentile = new TextField("1");
+    private final List<TextField> offsets = new ArrayList<>();
+    private final CheckBox removeBackground = new CheckBox("Remove the background from the output");
     private boolean workflowMode;
     private Options workflowOptions;
 
@@ -137,7 +142,26 @@ final class UnmixingDialog {
         useRoi.setDisable(selectedRoi == null);
         useRoi.selectedProperty().addListener((observable, oldValue, newValue) -> updateFitPlane());
         updateFitPlane();
-        var fit = card("Coefficient estimation", fitGrid, sweepsGrid, useRoi, fitPlane);
+        var fit = card("Fitting plane", fitGrid, sweepsGrid, useRoi, fitPlane);
+        background.getItems().setAll(Background.values());
+        background.setId("unmix-background");
+        background.setMaxWidth(Double.MAX_VALUE);
+        background.setValue(Background.PERCENTILE);
+        percentile.setId("unmix-percentile");
+        removeBackground.setId("unmix-remove-background");
+        var modeGrid = new GridPane(10,7);
+        row(modeGrid,0,"Background",background);
+        var percentGrid = new GridPane(10,7);
+        row(percentGrid,0,"Percentile (%)",percentile);
+        var manualOffsets = new GridPane(10,7);
+        for (int i=0;i<channels.size();i++) {
+            var field=new TextField("0");
+            field.setId("unmix-offset-"+i);
+            offsets.add(field);
+        }
+        var guidance = new Label();
+        guidance.setWrapText(true);
+        var correction=card("Detector offsets",modeGrid,percentGrid,manualOffsets,removeBackground,guidance);
         clip.setSelected(true);
         openResult.setSelected(true);
         var note = new Label();
@@ -148,7 +172,23 @@ final class UnmixingDialog {
             visible(linearGrid, selected != Method.PICASSO);
             visible(manualGrid, selected == Method.MANUAL);
             visible(picassoSection, selected == Method.PICASSO);
-            visible(fit, selected != Method.MANUAL);
+            boolean auto = background.getValue()==Background.PERCENTILE;
+            boolean custom = background.getValue()==Background.MANUAL;
+            visible(fit,selected!=Method.MANUAL || auto);
+            visible(fitGrid,selected!=Method.MANUAL);
+            visible(percentGrid,auto);
+            visible(manualOffsets,custom);
+            visible(removeBackground,auto||custom);
+            manualOffsets.getChildren().clear();
+            if (custom) {
+                var indices=selected==Method.PICASSO ? selectedChannels()
+                        : java.util.stream.Stream.of(source.getValue(),target.getValue()).filter(java.util.Objects::nonNull)
+                                .map(Channel::index).distinct().toList();
+                for (int index:indices) row(manualOffsets,manualOffsets.getRowCount(),channels.get(index).toString(),offsets.get(index));
+            }
+            guidance.setText(auto ? "One estimate per channel and image, held constant across Z and time. Include dark pixels in the fitting area. Use known offsets for dense samples."
+                    : custom ? "Enter the detector baseline in raw intensity units. Leave removal off to preserve the original baseline."
+                    : "Use the original intensities. Suitable for background-corrected data.");
             visible(sweepsGrid, selected == Method.PICASSO);
             note.setText(switch (selected) {
                 case MANUAL -> "Enter the bleed-through fraction in each direction. Use 0 for no correction in that direction.";
@@ -156,6 +196,10 @@ final class UnmixingDialog {
                 case PICASSO -> "Estimate bleed-through between selected channels by minimizing mutual information.";
             });
         };
+        background.valueProperty().addListener((o,b,v)->updateMethod.run());
+        source.valueProperty().addListener((o,b,v)->updateMethod.run());
+        target.valueProperty().addListener((o,b,v)->updateMethod.run());
+        for(var box:picassoChannels) box.selectedProperty().addListener((o,b,v)->updateMethod.run());
         method.valueProperty().addListener((observable, oldValue, newValue) -> updateMethod.run());
         updateMethod.run();
 
@@ -174,7 +218,7 @@ final class UnmixingDialog {
         error.setWrapText(true);
         error.getStyleClass().add("unmixing-error");
         visible(error, false);
-        var body = new VBox(8, methodCard, fit, destination, error);
+        var body = new VBox(8, methodCard, correction, fit, destination, error);
         body.getStyleClass().add("unmixing-body");
         var scroll = new ScrollPane(body);
         scroll.setFitToWidth(true);
@@ -213,7 +257,14 @@ final class UnmixingDialog {
                 limit.setText(Double.toString(saved.alphaLimit()));
                 sweeps.setText(Integer.toString(saved.iterations()));
                 clip.setSelected(saved.clipNegative());
-                if (saved.method() != Method.PICASSO && saved.channels().stream().allMatch(i -> i < channels.size())) {
+                background.setValue(saved.background());
+                percentile.setText(Double.toString(saved.percentile()));
+                removeBackground.setSelected(saved.removeBackground());
+                for(int i=0;i<saved.offsets().size();i++){
+                    int index=saved.channels().get(i);
+                    if(index>=0 && index<offsets.size()) offsets.get(index).setText(saved.offsets().get(i).toString());
+                }
+                if (saved.method() != Method.PICASSO && saved.channels().stream().allMatch(i -> i >= 0 && i < channels.size())) {
                     source.setValue(channels.get(saved.channels().getFirst()));
                     target.setValue(channels.get(saved.channels().get(1)));
                 }
@@ -245,6 +296,11 @@ final class UnmixingDialog {
             case PICASSO -> Options.picasso(selectedChannels(), number(limit, "maximum coefficient"),
                     iterationCount(), clip.isSelected());
         };
+        var values=background.getValue()==Background.MANUAL
+                ? options.channels().stream().map(c -> number(offsets.get(c),"background offset")).toList()
+                : List.<Double>of();
+        options=options.withBackground(background.getValue(),values,
+                background.getValue()==Background.PERCENTILE ? number(percentile,"percentile") : 1,removeBackground.isSelected());
         if (options.method() == Method.MANUAL)
             UnmixingMath.linear(2, 0, 1, options.forwardAlpha(), options.reverseAlpha());
         if (output.getText().isBlank())
@@ -253,7 +309,7 @@ final class UnmixingDialog {
         var report = CISpectralUnmixing.reportPath(path);
         if (Files.exists(path) || Files.exists(report))
             throw new IllegalArgumentException("The output image or JSON report already exists. Choose a new file name.");
-        var roi = options.method() != Method.MANUAL && useRoi.isSelected() ? selectedRoi : null;
+        var roi = (options.method() != Method.MANUAL || options.background()==Background.PERCENTILE) && useRoi.isSelected() ? selectedRoi : null;
         return new Request(path, options, roi, roi == null ? currentZ : roi.getZ(), roi == null ? currentT : roi.getT(),
                 openResult.isSelected());
     }
