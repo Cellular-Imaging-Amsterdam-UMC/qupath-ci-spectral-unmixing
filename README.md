@@ -74,3 +74,7 @@ Each selected channel can have a constant electronic or background offset. With 
 * None preserves older workflow and Java settings. One baseline per selected channel is held constant across tiles, Z and time. Spatial shading, bleaching and changes in detector offset over time need separate correction.
 
 A constant baseline does not change the correlation slope, but it does change the subtraction. For 25% cross-talk and a source baseline of 100, raw subtraction removes 25 excess units from the target. For Java use options.withBackground(CISpectralUnmixing.Background.MANUAL, List.of(100.0,50.0), 1, false).
+
+## Workflow review in 0.1.6
+
+Review validation in the output JSON. For each ordered channel pair it reports offsets, sample count, slopes before and after the affine correction against the same source channel, and the percentage of corrected target samples clipped at zero. The same fitting plane is used for both slopes. Constant sources have undefined slopes. Real co-localization also affects these statistics. Use single-stain controls to evaluate bleed-through. CI Workflow 0.1.45 shows the first eight pairs in Inspect.

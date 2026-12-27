@@ -52,6 +52,13 @@ class UnmixingTest {
                     var output=folder.resolve(method.name()+i+".ome.tif");
                     var result=CISpectralUnmixing.run(source,output,configs.get(i),null,0,0);
                     var report=JsonParser.parseString(Files.readString(result.report())).getAsJsonObject();
+                    var pairs=report.getAsJsonArray("validation");
+                    assertEquals(2,pairs.size());
+                    var forward=pairs.get(1).getAsJsonObject();
+                    assertTrue(forward.get("pixels").getAsInt()>0);
+                    assertEquals(0.0,forward.get("clippedPercent").getAsDouble(),1e-8);
+                    if(method==CISpectralUnmixing.Method.MANUAL)
+                        assertEquals(.25,forward.get("slopeBefore").getAsDouble()-forward.get("slopeAfter").getAsDouble(),1e-6);
                     if(i==3) {
                         assertEquals(100,report.getAsJsonArray("backgroundByChannel").get(0).getAsDouble(),1e-5);
                         assertEquals(50,report.getAsJsonArray("backgroundByChannel").get(1).getAsDouble(),1e-5);

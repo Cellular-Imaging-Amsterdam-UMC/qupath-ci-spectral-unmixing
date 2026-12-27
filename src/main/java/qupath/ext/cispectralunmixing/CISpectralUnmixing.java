@@ -116,7 +116,47 @@ public final class CISpectralUnmixing {
     private record Samples(double[][] values, FitRegion region) {}
     private record Report(String extensionVersion, String input, List<String> channelNames, Options options,
                           FitRegion fitRegion, int fitPixels, int sweeps, Double estimatedForwardAlpha,
-                          double[][] unmixingMatrix, double[] backgroundByChannel, double[] outputIntercept) {}
+                          double[][] unmixingMatrix, double[] backgroundByChannel, double[] outputIntercept, java.util.List<PairCheck> validation) {}
+
+    private record PairCheck(String source,String target,int pixels,double backgroundSource,double backgroundTarget,
+                             Double slopeBefore,Double slopeAfter,double clippedPercent,String note) {}
+
+    // Regression against the same source channel before and after the affine correction.
+    // Association can reflect real co-localization as well as optical bleed-through.
+    private static java.util.List<PairCheck> validatePairs(Samples samples,int[] channels,double[][] matrix,
+            double[] background,Options options,java.util.List<String> names,BooleanSupplier cancelled){
+        var checks=new java.util.ArrayList<PairCheck>();
+        if(samples==null)return checks;
+        var values=samples.values();
+        int n=values[0].length;
+        for(int j=0;j<channels.length;j++){
+            int b=channels[j],clipped=0;
+            var corrected=new double[n];
+            for(int k=0;k<n;k++){
+                if((k&4095)==0)checkCancelled(cancelled);
+                double y=options.removeBackground()?0:background[b];
+                for(int c=0;c<channels.length;c++)y+=matrix[b][channels[c]]*values[c][k];
+                if(options.clipNegative()&&y<0){clipped++;y=0;}
+                corrected[k]=y;
+            }
+            for(int i=0;i<channels.length;i++){
+                if(i==j)continue;
+                int a=channels[i];
+                double mx=0,my=0,mc=0,xx=0,xy=0,xc=0;
+                for(int k=0;k<n;k++){
+                    double dx=values[i][k]-mx;
+                    mx+=dx/(k+1);my+=(values[j][k]-my)/(k+1);mc+=(corrected[k]-mc)/(k+1);
+                    xx+=dx*(values[i][k]-mx);
+                    xy+=dx*(values[j][k]-my);
+                    xc+=dx*(corrected[k]-mc);
+                }
+                checks.add(new PairCheck(names.get(a),names.get(b),n,background[a],background[b],
+                        xx>0?xy/xx:null,xx>0?xc/xx:null,100.0*clipped/n,
+                        xx<=0?"Constant source, slope undefined":"Association on fit plane, not a pure bleed-through estimate"));
+            }
+        }
+        return checks;
+    }
 
     /** Apply one affine transform across all Z slices and timepoints in a float32 OME-TIFF or OME-Zarr. */
     public static Result run(ImageServer<BufferedImage> source, Path output, Options options, ROI fitRoi, int z, int t)
@@ -181,10 +221,21 @@ public final class CISpectralUnmixing {
         validateMatrix(matrix);
         checkCancelled(cancelled);
         var names = source.getMetadata().getChannels().stream().map(channel -> channel.getName()).toList();
+        // Manual correction also gets a diagnostic sample where one is available.
+        if(samples==null){
+            try{
+                samples=readSamples(source,channels,fitRoi,z,t,cancelled);
+                for(int c=0;c<channels.length;c++)
+                    for(int i=0;i<samples.values()[c].length;i++)samples.values()[c][i]-=background[channels[c]];
+            }catch(IllegalArgumentException|IOException e){
+                status.accept("No suitable sample for spectral validation.");
+            }
+        }
         var report = new Report(CISpectralUnmixing.class.getPackage().getImplementationVersion(), source.getPath(),
                 names, options, samples == null ? null : samples.region(),
                 samples == null ? 0 : samples.values()[0].length, sweeps, estimatedAlpha, matrix, background,
-                UnmixingMath.intercept(matrix,background,options.removeBackground()));
+                UnmixingMath.intercept(matrix,background,options.removeBackground()),
+                validatePairs(samples,channels,matrix,background,options,names,cancelled));
         status.accept("Writing the corrected image and report…");
         return export(source, destination, reportPath, report, cancelled);
     }
@@ -331,7 +382,10 @@ public final class CISpectralUnmixing {
                 report.unmixingMatrix(), report.outputIntercept(), report.options().clipNegative(), cancelled)) {
             if (zarr) {
                 new PyramidalOMEZarrWriter.Builder(corrected).tileSize(longAxis <= 2048 ? longAxis : 1024).downsamples(downsamples)
-                        .onProgress(fraction -> checkCancelled(cancelled)).build(output.toString()).writeImage();
+                        // Writer workers are interrupted during normal pool shutdown.
+                        .onProgress(fraction -> { if(cancelled.getAsBoolean())throw new CancellationException("Spectral unmixing cancelled."); })
+                        .build(output.toString()).writeImage();
+                checkCancelled(cancelled);
             } else if (downsamples.length == 1) {
                 writeSeries(corrected, output, downsamples);
             } else {
